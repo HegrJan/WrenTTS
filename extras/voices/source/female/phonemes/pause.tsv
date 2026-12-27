@@ -1,0 +1,5 @@
+# track, part, usual level: unstressed, unstressed final, stressed, stressed final
+# piece, recording.place, stressed, final, roughness, left neighbour, right neighbour, pitch, level
+# then a line for every 5 ms: 40 frequency steps, level, pitch, noise; or - when it is calculated
+phoneme	_
+track	whole	12.2695436	20.7003479	19.1235409	19.1235409

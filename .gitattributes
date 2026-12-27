@@ -1,0 +1,9 @@
+* text=auto eol=lf
+
+# Made by extras/espeak/make_library.py
+src/espeak_data.c -diff linguist-generated
+src/espeak/** linguist-vendored
+src/espeak-ng/** linguist-vendored
+
+# Megabytes of numbers
+extras/voices/source/*/phonemes/*.tsv -diff

@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ESP32_CORE: "3.3.12"
+  ESP32_INDEX: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+  FQBN: esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=custom
+
+jobs:
+  # The files of a release. The tests get the same ones.
+  voices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the voices from their tables, together and each by itself
+        run: |
+          mkdir release
+          python3 extras/voices/build_voices.py release/WrenTTS.bin
+          for voice in male female; do
+            python3 extras/voices/build_voices.py "release/WrenTTS-$voice.bin" --voice "$voice"
+            # The partition for one voice in the README
+            test "$(stat -c %s "release/WrenTTS-$voice.bin")" -le $((0x420000))
+          done
+          cp VOICES.md release
+          cd release && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: voices
+          path: release
+          if-no-files-found: error
+          retention-days: 14
+
+  tests:
+    needs: voices
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: ['', 'address,undefined']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: voices
+          path: release
+      - name: Run the tests with every voice image
+        run: |
+          for image in release/*.bin; do
+            make -C extras/tests -j4 SANITIZE=${{ matrix.sanitize }} VOICES="$PWD/$image"
+          done
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: arduino/arduino-lint-action@v2
+        with:
+          compliance: strict
+          library-manager: submit
+
+  version:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag names the version of the library
+        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version=//p' library.properties)"
+
+  examples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: arduino/setup-arduino-cli@v2
+      - uses: actions/cache@v6
+        with:
+          path: ~/.arduino15
+          key: arduino15-esp32-${{ env.ESP32_CORE }}
+      - name: Install the ESP32 core
+        run: |
+          arduino-cli config init --overwrite --additional-urls "$ESP32_INDEX"
+          arduino-cli core update-index
+          arduino-cli core install "esp32:esp32@$ESP32_CORE"
+      - name: Compile the examples without a warning
+        run: |
+          set -o pipefail
+          for example in Timing SpeakI2S; do
+            arduino-cli compile --clean --fqbn "$FQBN" --warnings all --library . "examples/$example" 2>&1 | tee build.log
+            if grep "warning:" build.log; then exit 1; fi
+          done
+
+  # A tag gets a draft of a release with the voices; it is published by hand. When the release is
+  # there already, its files are replaced.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [voices, tests, lint, version, examples]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: voices
+          path: release
+      - run: cd release && sha256sum --check SHA256SUMS
+      - name: Attach the voices to the release
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            awk -v head="## $version" '/^## /{on = $0 == head; next} on' CHANGELOG.md > notes.md
+            test -n "$(tr -d '[:space:]' < notes.md)" || { echo "CHANGELOG.md has no section $version"; exit 1; }
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "WrenTTS $version" --notes-file notes.md
+          fi
+          gh release upload "$GITHUB_REF_NAME" release/* --clobber

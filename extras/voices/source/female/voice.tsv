@@ -1,0 +1,16 @@
+# The voice; ../README.md describes the numbers.
+name	Female
+pace	1.12
+gain	1.4
+warp	.93
+semis	-2
+expr	1.2
+breath	-1
+bright	.04
+order	40
+usual_pitch	7.63295937
+bias_length	-2.18662548
+bias_pitch_20	0.0765451863
+bias_pitch_50	0.0354053415
+bias_pitch_80	0.0163596906
+stored_breath	0.300000012

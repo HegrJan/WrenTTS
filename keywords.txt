@@ -1,0 +1,12 @@
+WrenTTS	KEYWORD1
+wren_speaker_t	KEYWORD1
+begin	KEYWORD2
+problem	KEYWORD2
+voiceCount	KEYWORD2
+voiceName	KEYWORD2
+setVoice	KEYWORD2
+voice	KEYWORD2
+speaker	KEYWORD2
+setSpeaker	KEYWORD2
+speak	KEYWORD2
+SAMPLE_RATE	LITERAL1
